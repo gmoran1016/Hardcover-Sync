@@ -104,6 +104,29 @@ class GoodreadsBrowserTests(DestinationBrowserCase):
 
 
 class GoodreadsSearchTests(unittest.TestCase):
+    def test_search_accepts_hyphenated_goodreads_autocomplete_url(self):
+        response = json.dumps(
+            [
+                {
+                    "bookTitleBare": "Towers of Midnight",
+                    "bookUrl": "/book/show/8253920-towers-of-midnight",
+                    "author": {"name": "Robert Jordan"},
+                },
+                {
+                    "bookTitleBare": "Distinctions: Prologue to Towers of Midnight",
+                    "bookUrl": "/book/show/9105238-distinctions",
+                    "author": {"name": "Robert Jordan"},
+                },
+            ]
+        )
+        sync = GoodreadsSync("", "")
+        sync.driver = AutocompleteDriver(response)
+
+        with patch.object(goodreads, "WebDriverWait", SearchTimeoutWait):
+            result = sync._search_book("Towers of Midnight", "Robert Jordan")
+
+        self.assertEqual(result, "https://www.goodreads.com/book/show/8253920")
+
     def test_search_accepts_shared_author_for_multi_author_hardcover_book(self):
         response = json.dumps(
             [

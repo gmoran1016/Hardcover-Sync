@@ -191,8 +191,7 @@ class StorygraphSync:
                 )
                 return SyncResult.failed("no unambiguous StoryGraph search result")
 
-            self.driver.get(target_url)
-            time.sleep(2)
+            target_url = self._open_active_edition(target_url, settle_seconds=2)
 
             if current_reading_status(self.driver) == "read":
                 logger.info("StoryGraph: '%s' is already marked as read", title)
@@ -224,7 +223,8 @@ class StorygraphSync:
             finish_selector = (
                 By.XPATH,
                 '//button[contains(concat(" ", normalize-space(@class), " "), '
-                '" mark-as-finished-btn ") or normalize-space(.)="Mark as read"]',
+                '" mark-as-finished-btn ") or normalize-space(.)="Mark as read" or '
+                '@aria-label="Mark as read"]',
             )
             wait.until(EC.presence_of_all_elements_located(finish_selector))
             # Re-read the elements after waiting. Lightweight driver doubles may
@@ -290,22 +290,7 @@ class StorygraphSync:
                 logger.warning("Could not find '%s' on StoryGraph", title)
                 return SyncResult.failed("no unambiguous StoryGraph search result")
 
-            self.driver.get(target_url)
-            time.sleep(4)
-
-            # StoryGraph can match an audiobook or print edition even when the
-            # user's active read is attached to a sibling edition. In that case
-            # the matched page has no progress editor, but StoryGraph links the
-            # edition that is currently being read.
-            active_edition_url = self._currently_reading_edition_url()
-            if active_edition_url and active_edition_url != target_url:
-                logger.info(
-                    "StoryGraph has this title currently on another edition; "
-                    "updating the active edition"
-                )
-                target_url = active_edition_url
-                self.driver.get(target_url)
-                time.sleep(4)
+            target_url = self._open_active_edition(target_url, settle_seconds=4)
 
             if self._do_update_progress(pages, pct, total):
                 # A closed editor is not a durable acknowledgement.  Reload the
@@ -542,6 +527,18 @@ class StorygraphSync:
                     )
                 return editor, progress_input
         return None
+
+    def _open_active_edition(self, target_url: str, settle_seconds: int) -> str:
+        """Open the matched book, then follow StoryGraph's link to any active read."""
+        self.driver.get(target_url)
+        time.sleep(settle_seconds)
+        active_edition_url = self._currently_reading_edition_url()
+        if active_edition_url and active_edition_url != target_url:
+            logger.info("StoryGraph has this title currently on another edition")
+            self.driver.get(active_edition_url)
+            time.sleep(settle_seconds)
+            return active_edition_url
+        return target_url
 
     def _currently_reading_edition_url(self) -> str | None:
         """Return StoryGraph's linked sibling edition when the read is there."""

@@ -31,6 +31,7 @@ BOOK = {
 }
 GR_URL = "https://www.goodreads.com/book/show/1"
 SG_URL = "https://app.thestorygraph.com/books/dune"
+SG_SIBLING_URL = "https://app.thestorygraph.com/books/dune-other-edition"
 
 
 class DestinationStore:
@@ -61,6 +62,7 @@ class DestinationStore:
         self.widgets = ["2", "3", "1"]
         self.failed_save = False
         self.failed_finish = False
+        self.sg_read_menu = False
         self.optimistic_save = False
         self.mutations = []
         self.opens = []
@@ -112,15 +114,27 @@ class DestinationStore:
             async function finishBook(){await save({id:selected,action:'finish'});document.querySelector('#popup').replaceChildren();document.querySelector('#error').hidden=false}
             </script>""".replace("BOOKS", json.dumps(self.books))
             )
-        if path.startswith("/sg/book"):
+        if path == "/sg/other-edition":
+            return (
+                common
+                + "<p class='read-status-label'>Read</p>"
+                + f"<a href='{SG_URL}'>Currently reading another edition</a>"
+            )
+        if path == "/sg/book":
             book = self.books["1"]
+            finish_button = (
+                "<button class='read-status-button' aria-label='Mark as read' "
+                "onclick='finishBook(this)'>Read</button>"
+                if self.sg_read_menu
+                else "<button class='mark-as-finished-btn' onclick='finishBook(this)'>Mark as finished</button>"
+            )
             return (
                 common
                 + f"<h1>Dune</h1><p class='read-status-label'>{book['status']}</p>"
                 + """
             <button class='expand-dropdown-button'>Currently reading</button>
             <button class='track-progress-button' onclick="document.querySelector('#progress').hidden=false">Track progress</button>
-            <button class='mark-as-finished-btn' onclick='finishBook(this)'>Mark as finished</button>
+            FINISH_BUTTON
             <form id='progress' hidden onsubmit='return false'>
               <select id='read_status_progress_type' onchange="document.querySelector('#read_status_progress_number').max=this.value==='pages'?'624':'100'">
                 <option value='percentage'>Percentage</option><option value='pages'>Pages</option>
@@ -136,6 +150,7 @@ class DestinationStore:
             </script>""".replace("PAGES", str(book["pages"]))
                 .replace("PERCENT", str(book["percentage"]))
                 .replace("OPTIMISTIC", json.dumps(self.optimistic_save))
+                .replace("FINISH_BUTTON", finish_button)
             )
         raise AssertionError(f"Unexpected local route {path}")
 
@@ -163,7 +178,7 @@ class LocalDestinationDriver:
         elif parsed.hostname == "app.thestorygraph.com" and parsed.path.startswith(
             "/books/"
         ):
-            path = "/sg/book"
+            path = "/sg/other-edition" if url == SG_SIBLING_URL else "/sg/book"
         else:
             raise AssertionError(f"Provider navigation blocked by offline test: {url}")
         self.store.opens.append(url)

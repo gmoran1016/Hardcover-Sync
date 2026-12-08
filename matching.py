@@ -185,10 +185,10 @@ def choose_match(
     if not scored or scored[0][0] < threshold:
         return None
     best_score, best_key, best_url = scored[0]
-    for score, candidate_key, _url in scored[1:]:
+    for score, candidate_key, url in scored[1:]:
         if best_score - score >= margin:
             break
-        if candidate_key != best_key:
+        if url != best_url and candidate_key != best_key:
             return None
     return best_url
 
@@ -215,7 +215,7 @@ def canonical_book_url(destination: str, url: str | None) -> str | None:
     if destination.casefold() == "goodreads":
         if host not in {"goodreads.com", "www.goodreads.com"}:
             return None
-        match = re.fullmatch(r"/book/show/(\d+)(?:\.[^/]*)?", path.rstrip("/"))
+        match = re.fullmatch(r"/book/show/(\d+)(?:[.-][^/]*)?", path.rstrip("/"))
         if not match:
             return None
         return f"https://www.goodreads.com/book/show/{match.group(1)}"

@@ -8,6 +8,7 @@ import storygraph
 from storygraph import StorygraphSync
 from tests.destination_browser_fixture import (
     BOOK as PROGRESS_BOOK,
+    SG_SIBLING_URL,
     SG_URL,
     DestinationBrowserCase,
 )
@@ -472,6 +473,23 @@ class StorygraphBrowserTests(DestinationBrowserCase):
         self.assertTrue(result.success, result.reason)
         self.assertEqual(self.store.books["1"]["status"], "read")
         self.assertGreaterEqual(self.store.opens.count(SG_URL), 2)
+
+    def test_mark_finished_accepts_read_menu_button_with_accessible_label(self):
+        self.store.books["1"]["status"] = "to read"
+        self.store.sg_read_menu = True
+
+        result = self.sync().mark_finished(PROGRESS_BOOK, SG_URL)
+
+        self.assertTrue(result.success, result.reason)
+        self.assertEqual(self.store.books["1"]["status"], "read")
+
+    def test_mark_finished_completes_the_active_read_on_a_sibling_edition(self):
+        result = self.sync().mark_finished(PROGRESS_BOOK, SG_SIBLING_URL)
+
+        self.assertTrue(result.success, result.reason)
+        self.assertEqual(result.target_url, SG_URL)
+        self.assertEqual(self.store.books["1"]["status"], "read")
+        self.assertEqual(self.store.opens, [SG_SIBLING_URL, SG_URL, SG_URL])
 
     def test_invalid_mapping_is_rejected_before_navigation(self):
         result = self.sync().mark_finished(

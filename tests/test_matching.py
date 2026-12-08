@@ -155,6 +155,27 @@ class MatchingTests(unittest.TestCase):
         ]
         self.assertIsNone(choose_match("Dune", "Frank Herbert", candidates))
 
+    def test_choose_match_ignores_multiple_labels_for_the_same_book_url(self):
+        url = "https://app.thestorygraph.com/books/b1583b6a-861f-484b-973e-62c2bf29480e"
+        candidates = [
+            (
+                "The Wheel of Time #13\nTowers of Midnight\nRobert Jordan, Brandon Sanderson",
+                url,
+            ),
+            ("Towers of Midnight\nRobert Jordan, Brandon Sanderson", url),
+        ]
+        self.assertEqual(
+            choose_match("Towers of Midnight", "Robert Jordan", candidates), url
+        )
+
+    def test_choose_match_checks_other_books_even_after_ignoring_duplicate_url(self):
+        candidates = [
+            ("Dune\nFrank Herbert", "first"),
+            ("Dune\nFrank Herbert\nHardcover", "first"),
+            ("Dune\nFrank Herbert\nPaperback", "second"),
+        ]
+        self.assertIsNone(choose_match("Dune", "Frank Herbert", candidates))
+
     def test_choose_match_selects_canonical_goodreads_work(self):
         candidates = [
             (
