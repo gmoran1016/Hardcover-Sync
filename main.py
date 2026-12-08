@@ -32,7 +32,7 @@ from sync_state import (
     recover_state,
 )
 
-VERSION = "2.1.11"
+VERSION = "2.1.12"
 
 if hasattr(sys.stdout, "reconfigure"):
     try:

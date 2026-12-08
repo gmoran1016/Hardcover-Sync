@@ -166,7 +166,7 @@ The first lines should appear immediately, before any network requests:
 ```text
 [hardcover-sync-entrypoint] container starting
 [hardcover-sync-entrypoint] virtual display is ready
-Hardcover Sync v2.1.11 starting
+Hardcover Sync v2.1.12 starting
 ```
 
 If those entrypoint lines do not appear, Unraid is running an old image or has
@@ -305,8 +305,13 @@ sibling edition and supports StoryGraph's form-free progress panel.
 Version 2.1.11 recognizes hyphenated Goodreads book URLs, treats multiple
 StoryGraph search labels for the same book URL as one result, and finishes the
 active StoryGraph edition using the available Read control.
+Version 2.1.12 lets Goodreads proceed while images are still loading and groups
+StoryGraph editions that share the same title, author evidence, and series entry.
 
 ### Docker: Chrome crashes
+Version 2.1.12 creates the X11 socket directory before the container switches to
+the application user, so Xvfb can start without the socket-directory warning.
+
 Keep `shm_size: "256mb"` in your compose file (or `--shm-size=256m` in
 Unraid). Chrome needs more shared memory than Docker's 64 MB default. The
 container does not require `SYS_ADMIN`; remove that capability when upgrading.

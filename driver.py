@@ -88,8 +88,11 @@ class ChromeLog:
             self._closed = True
 
 
-def build_options() -> tuple[Options, bool, dict[str, str]]:
+def build_options(
+    page_load_strategy: str = "normal",
+) -> tuple[Options, bool, dict[str, str]]:
     options = Options()
+    options.page_load_strategy = page_load_strategy
     runtime_dirs: dict[str, str] = {}
     try:
         for name, prefix in (
@@ -141,8 +144,8 @@ def _cleanup(runtime_dirs: dict[str, str]) -> None:
         shutil.rmtree(runtime_dir, ignore_errors=True)
 
 
-def create_driver() -> webdriver.Chrome:
-    options, headless, runtime_dirs = build_options()
+def create_driver(*, page_load_strategy: str = "normal") -> webdriver.Chrome:
+    options, headless, runtime_dirs = build_options(page_load_strategy)
     log_path = chrome_log_path()
     log_sink = None
     driver = None

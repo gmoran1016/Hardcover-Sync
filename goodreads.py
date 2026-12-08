@@ -59,7 +59,9 @@ class GoodreadsSync:
         self._last_save_result = None
 
     def __enter__(self):
-        self.driver = create_driver()
+        # The shelf and progress flows wait for their controls explicitly. A
+        # slow image or ad on the home page should not block navigation.
+        self.driver = create_driver(page_load_strategy="eager")
         return self
 
     def __exit__(self, *_):

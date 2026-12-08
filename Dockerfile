@@ -24,7 +24,8 @@ COPY main.py config.py hardcover.py goodreads.py storygraph.py driver.py \
      container_entrypoint.py browser_smoke.py ./
 
 # ---- non-root user ----
-RUN useradd -m -u 1000 appuser && chown -R appuser /app
+RUN useradd -m -u 1000 appuser && chown -R appuser /app \
+    && install -d -m 1777 -o root -g root /tmp/.X11-unix
 USER appuser
 RUN mkdir /app/state
 

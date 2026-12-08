@@ -33,6 +33,9 @@ jobs:
           grep -F "[hardcover-sync-entrypoint] container starting" container.log
           grep -F "[hardcover-sync-entrypoint] virtual display is ready" container.log
           grep -F "usage:" container.log
+          if grep -F "_XSERVTransmkdir" container.log; then
+            exit 1
+          fi
       - name: Verify Chrome renders an offline local page
         run: docker run --rm hardcover-sync:test python -u browser_smoke.py
       - name: Save the tested image for publication

@@ -63,6 +63,7 @@ class DestinationStore:
         self.failed_save = False
         self.failed_finish = False
         self.sg_read_menu = False
+        self.sg_search_cards = []
         self.optimistic_save = False
         self.mutations = []
         self.opens = []
@@ -114,6 +115,17 @@ class DestinationStore:
             async function finishBook(){await save({id:selected,action:'finish'});document.querySelector('#popup').replaceChildren();document.querySelector('#error').hidden=false}
             </script>""".replace("BOOKS", json.dumps(self.books))
             )
+        if path == "/sg/browse":
+            cards = []
+            for book, series, installment, authors in self.sg_search_cards:
+                cards.append(
+                    "<div class='book-pane'><div class='book-title-author-and-series'>"
+                    f"<p><a href='/series/{series}'>The Wheel of Time</a> "
+                    f"<a href='/series/{series}'>#{installment}</a></p>"
+                    f"<h3 class='font-semibold'><a href='{book}'>Towers of Midnight</a></h3>"
+                    f"<p>{authors}</p></div></div>"
+                )
+            return common + "".join(cards)
         if path == "/sg/other-edition":
             return (
                 common
@@ -175,6 +187,8 @@ class LocalDestinationDriver:
         ) and parsed.path.startswith("/book/show/"):
             identity = parsed.path.rsplit("/", 1)[1].split(".")[0].split("-")[0]
             path = f"/gr/book/{identity}"
+        elif parsed.hostname == "app.thestorygraph.com" and parsed.path == "/browse":
+            path = "/sg/browse"
         elif parsed.hostname == "app.thestorygraph.com" and parsed.path.startswith(
             "/books/"
         ):

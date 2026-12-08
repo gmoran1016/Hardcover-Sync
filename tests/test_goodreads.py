@@ -1,4 +1,6 @@
+from http.server import BaseHTTPRequestHandler
 import json
+from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 
@@ -7,7 +9,12 @@ from selenium.webdriver.common.by import By
 
 import goodreads
 from goodreads import GoodreadsSync
-from tests.destination_browser_fixture import BOOK, GR_URL, DestinationBrowserCase
+from tests.destination_browser_fixture import (
+    BOOK,
+    GR_URL,
+    DestinationBrowserCase,
+    QuietThreadingHTTPServer,
+)
 
 
 class SearchTimeoutWait:
@@ -42,6 +49,43 @@ class GoodreadsBrowserTests(DestinationBrowserCase):
         sync = GoodreadsSync("", "")
         sync.driver = self.driver
         return sync
+
+    def test_home_navigation_can_continue_while_an_image_is_loading(self):
+        release_image = Event()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/":
+                    body = (
+                        b"<!doctype html><h1>Currently Reading</h1><img src='/image'>"
+                    )
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path == "/image":
+                    release_image.wait(5)
+                    self.send_error(404)
+                else:
+                    self.send_error(404)
+
+            def log_message(self, *_):
+                pass
+
+        with QuietThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with GoodreadsSync("", "") as sync:
+                    sync.driver.set_page_load_timeout(2)
+                    sync.driver.get(f"http://127.0.0.1:{server.server_port}/")
+                    self.assertEqual(
+                        sync.driver.find_element(By.TAG_NAME, "h1").text,
+                        "Currently Reading",
+                    )
+            finally:
+                release_image.set()
+                server.shutdown()
 
     def test_mapped_identity_controls_progress_despite_title_collisions(self):
         result = self.sync().update_progress(BOOK, GR_URL + ".Dune?ref=search")

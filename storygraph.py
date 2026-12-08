@@ -30,7 +30,7 @@ from selenium.common.exceptions import (
 
 from cookie_bundle import load_cookie_bundle
 from driver import create_driver, set_user_agent
-from matching import canonical_book_url, choose_match
+from matching import canonical_book_url, choose_match, normalise, result_score
 from sync_result import SyncResult
 
 logger = logging.getLogger(__name__)
@@ -319,31 +319,89 @@ class StorygraphSync:
         self, title: str, author: str | list[str] | None = None
     ) -> str | None:
         search_url = f"{STORYGRAPH_URL}/browse?search_term={quote_plus(title)}"
-        self.driver.get(search_url)
+        result_count = 0
+        authors = author if isinstance(author, list) else [author or ""]
+        has_author = any(normalise(name) not in {"", "unknown"} for name in authors)
+
+        try:
+            self.driver.get(search_url)
+        except TimeoutException:
+            logger.warning("Timed out loading StoryGraph search for '%s'", title)
+            return None
 
         try:
             wait = WebDriverWait(self.driver, 10)
 
             def find_match(driver):
+                nonlocal result_count
                 results = driver.find_elements(
                     By.CSS_SELECTOR,
                     ".book-title-author-and-series, h3.font-semibold, .book-title",
                 )
-                candidates = []
+                entries = []
                 for result in results:
                     href = self._extract_href(result)
-                    if href:
-                        candidates.append((result.text, href))
-                return choose_match(title, author, candidates) or False
+                    if href and (text := result.text.strip()):
+                        entries.append((text, href, result))
+                result_count = len({url for _, url, _ in entries})
+                candidates = [(text, url) for text, url, _ in entries]
+                match = choose_match(title, author, candidates)
+                if match or not has_author or result_count < 2:
+                    return match or False
+
+                # Different editions can have different visible evidence even
+                # when StoryGraph assigns them the same title and series entry.
+                representatives = {}
+                editions = {}
+                for text, url, element in entries:
+                    if url in editions or result_score(title, author, text) < 1.0:
+                        continue
+                    installment = self._series_installment(element, title, url)
+                    if installment:
+                        editions[url] = representatives.setdefault(installment, url)
+                return (
+                    choose_match(
+                        title,
+                        author,
+                        [(text, editions.get(url, url)) for text, url in candidates],
+                    )
+                    or False
+                )
 
             match = wait.until(find_match)
             logger.debug("Matched StoryGraph result for '%s': %s", title, match)
             return canonical_book_url("storygraph", match)
 
         except TimeoutException:
-            logger.warning("No unambiguous StoryGraph match for '%s'", title)
+            if result_count:
+                logger.warning(
+                    "No unambiguous StoryGraph match for '%s' across %d book URLs",
+                    title,
+                    result_count,
+                )
+            else:
+                logger.warning(
+                    "StoryGraph search returned no usable book links for '%s'", title
+                )
 
         return None
+
+    def _series_installment(
+        self, element, title: str, book_url: str
+    ) -> tuple[str, str] | None:
+        book_links = element.find_elements(By.CSS_SELECTOR, "h3 a[href*='/books/']")
+        if not any(
+            normalise(link.text) == normalise(title)
+            and canonical_book_url("storygraph", link.get_attribute("href")) == book_url
+            for link in book_links
+        ):
+            return None
+        installments = set()
+        for link in element.find_elements(By.CSS_SELECTOR, 'a[href^="/series/"]'):
+            label = link.text.strip()
+            if label.startswith("#") and label[1:].isdigit():
+                installments.add((link.get_dom_attribute("href"), label))
+        return installments.pop() if len(installments) == 1 else None
 
     def _extract_href(self, element) -> str | None:
         """Find the book page URL from a search result element.

@@ -408,6 +408,32 @@ class StorygraphBrowserTests(DestinationBrowserCase):
         sync.driver = self.driver
         return sync
 
+    def test_search_groups_editions_of_the_same_series_installment(self):
+        paperback = (
+            "https://app.thestorygraph.com/books/ea7f5229-514e-4a9e-8dac-6bfbf4b67570"
+        )
+        ebook = (
+            "https://app.thestorygraph.com/books/b1583b6a-861f-484b-973e-62c2bf29480e"
+        )
+        self.store.sg_search_cards = [
+            (paperback, 2095, 13, "Brandon Sanderson, Robert Jordan"),
+            (ebook, 2095, 13, "Robert Jordan, Brandon Sanderson"),
+        ]
+
+        self.assertEqual(
+            self.sync()._search_book("Towers of Midnight", "Robert Jordan"), paperback
+        )
+
+    def test_search_keeps_same_title_in_different_series_ambiguous(self):
+        self.store.sg_search_cards = [
+            (SG_URL, 2095, 13, "Brandon Sanderson, Robert Jordan"),
+            (SG_SIBLING_URL, 3201, 13, "Robert Jordan, Brandon Sanderson"),
+        ]
+
+        self.assertIsNone(
+            self.sync()._search_book("Towers of Midnight", "Robert Jordan")
+        )
+
     def test_hidden_track_progress_duplicate_does_not_block_progress(self):
         sync = self.sync()
         navigate = self.driver.get
