@@ -416,8 +416,14 @@ class StorygraphBrowserTests(DestinationBrowserCase):
             "https://app.thestorygraph.com/books/b1583b6a-861f-484b-973e-62c2bf29480e"
         )
         self.store.sg_search_cards = [
-            (paperback, 2095, 13, "Brandon Sanderson, Robert Jordan"),
-            (ebook, 2095, 13, "Robert Jordan, Brandon Sanderson"),
+            (
+                paperback,
+                2095,
+                "The Wheel of Time",
+                13,
+                "Brandon Sanderson, Robert Jordan",
+            ),
+            (ebook, 2095, "The Wheel of Time", 13, "Robert Jordan, Brandon Sanderson"),
         ]
 
         self.assertEqual(
@@ -426,13 +432,65 @@ class StorygraphBrowserTests(DestinationBrowserCase):
 
     def test_search_keeps_same_title_in_different_series_ambiguous(self):
         self.store.sg_search_cards = [
-            (SG_URL, 2095, 13, "Brandon Sanderson, Robert Jordan"),
-            (SG_SIBLING_URL, 3201, 13, "Robert Jordan, Brandon Sanderson"),
+            (SG_URL, 2095, "The Wheel of Time", 13, "Brandon Sanderson, Robert Jordan"),
+            (
+                SG_SIBLING_URL,
+                3201,
+                "Other Series",
+                13,
+                "Robert Jordan, Brandon Sanderson",
+            ),
         ]
 
         self.assertIsNone(
             self.sync()._search_book("Towers of Midnight", "Robert Jordan")
         )
+
+    def test_progress_uses_hardcover_series_to_resolve_storygraph_search(self):
+        self.store.sg_search_cards = [
+            (
+                "https://app.thestorygraph.com/books/no-series",
+                None,
+                "",
+                None,
+                "Robert Jordan",
+            ),
+            (
+                "https://app.thestorygraph.com/books/wrong-series",
+                3201,
+                "Other Series",
+                13,
+                "Robert Jordan",
+            ),
+            (
+                "https://app.thestorygraph.com/books/wrong-position",
+                2095,
+                "The Wheel of Time",
+                12,
+                "Robert Jordan",
+            ),
+            (
+                "https://app.thestorygraph.com/books/wrong-author",
+                2095,
+                "The Wheel of Time",
+                13,
+                "Jane Austen",
+            ),
+            (SG_URL, 2095, "The Wheel of Time", 13, "Brandon Sanderson, Robert Jordan"),
+        ]
+        book = {
+            **PROGRESS_BOOK,
+            "title": "Towers of Midnight",
+            "author": "Robert Jordan",
+            "series": [{"name": "The Wheel of Time", "position": 13}],
+        }
+
+        result = self.sync().update_progress(book)
+
+        self.assertTrue(result.success, result.reason)
+        self.assertEqual(result.target_url, SG_URL)
+        self.assertEqual(self.store.books["1"]["pages"], 100)
+        self.assertEqual(len(self.store.mutations), 1)
 
     def test_hidden_track_progress_duplicate_does_not_block_progress(self):
         sync = self.sync()

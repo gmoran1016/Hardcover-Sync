@@ -166,7 +166,7 @@ The first lines should appear immediately, before any network requests:
 ```text
 [hardcover-sync-entrypoint] container starting
 [hardcover-sync-entrypoint] virtual display is ready
-Hardcover Sync v2.1.13 starting
+Hardcover Sync v2.1.14 starting
 ```
 
 If those entrypoint lines do not appear, Unraid is running an old image or has
@@ -307,6 +307,8 @@ StoryGraph search labels for the same book URL as one result, and finishes the
 active StoryGraph edition using the available Read control.
 Version 2.1.12 lets Goodreads proceed while images are still loading and groups
 StoryGraph editions that share the same title, author evidence, and series entry.
+Version 2.1.14 uses the series name and book number from Hardcover to resolve
+StoryGraph search results with matching titles and authors.
 
 ### Docker: Chrome crashes
 Version 2.1.12 creates the X11 socket directory before the container switches to

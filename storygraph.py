@@ -15,6 +15,7 @@ Flow for each book:
 
 import logging
 import os
+import re
 import time
 from urllib.parse import quote_plus
 
@@ -184,7 +185,9 @@ class StorygraphSync:
                 "unsafe or invalid StoryGraph mapping", retryable=False
             )
         try:
-            target_url = target_url or self._search_book(title, author)
+            target_url = target_url or self._search_book(
+                title, author, series=book.get("series")
+            )
             if not target_url:
                 logger.warning(
                     "Could not find '%s' on StoryGraph to mark finished", title
@@ -285,7 +288,9 @@ class StorygraphSync:
                 "unsafe or invalid StoryGraph mapping", retryable=False
             )
         try:
-            target_url = target_url or self._search_book(title, author)
+            target_url = target_url or self._search_book(
+                title, author, series=book.get("series")
+            )
             if not target_url:
                 logger.warning("Could not find '%s' on StoryGraph", title)
                 return SyncResult.failed("no unambiguous StoryGraph search result")
@@ -316,12 +321,19 @@ class StorygraphSync:
     # ------------------------------------------------------------------
 
     def _search_book(
-        self, title: str, author: str | list[str] | None = None
+        self,
+        title: str,
+        author: str | list[str] | None = None,
+        *,
+        series: list[dict] | None = None,
     ) -> str | None:
         search_url = f"{STORYGRAPH_URL}/browse?search_term={quote_plus(title)}"
         result_count = 0
         authors = author if isinstance(author, list) else [author or ""]
         has_author = any(normalise(name) not in {"", "unknown"} for name in authors)
+        source_installments = {
+            (normalise(entry["name"]), entry["position"]) for entry in series or ()
+        }
 
         try:
             self.driver.get(search_url)
@@ -346,21 +358,34 @@ class StorygraphSync:
                 result_count = len({url for _, url, _ in entries})
                 candidates = [(text, url) for text, url, _ in entries]
                 match = choose_match(title, author, candidates)
-                if match or not has_author or result_count < 2:
+                if (
+                    not has_author
+                    or result_count < 2
+                    or (match and not source_installments)
+                ):
                     return match or False
 
                 # Different editions can have different visible evidence even
                 # when StoryGraph assigns them the same title and series entry.
                 representatives = {}
                 editions = {}
+                verified_series = set()
                 for text, url, element in entries:
                     if url in editions or result_score(title, author, text) < 1.0:
                         continue
                     installment = self._series_installment(element, title, url)
                     if installment:
-                        editions[url] = representatives.setdefault(installment, url)
+                        series_path, series_name, position = installment
+                        key = (series_path, position)
+                        representative = representatives.setdefault(key, url)
+                        editions[url] = representative
+                        if (series_name, position) in source_installments:
+                            verified_series.add(representative)
+                if verified_series:
+                    return verified_series.pop() if len(verified_series) == 1 else False
                 return (
-                    choose_match(
+                    match
+                    or choose_match(
                         title,
                         author,
                         [(text, editions.get(url, url)) for text, url in candidates],
@@ -388,7 +413,7 @@ class StorygraphSync:
 
     def _series_installment(
         self, element, title: str, book_url: str
-    ) -> tuple[str, str] | None:
+    ) -> tuple[str, str, float] | None:
         book_links = element.find_elements(By.CSS_SELECTOR, "h3 a[href*='/books/']")
         if not any(
             normalise(link.text) == normalise(title)
@@ -396,12 +421,20 @@ class StorygraphSync:
             for link in book_links
         ):
             return None
-        installments = set()
+        installments = {}
+        names = {}
         for link in element.find_elements(By.CSS_SELECTOR, 'a[href^="/series/"]'):
+            path = link.get_dom_attribute("href")
             label = link.text.strip()
-            if label.startswith("#") and label[1:].isdigit():
-                installments.add((link.get_dom_attribute("href"), label))
-        return installments.pop() if len(installments) == 1 else None
+            if re.fullmatch(r"#[0-9]+(?:\.[0-9]+)?", label):
+                installments.setdefault(path, set()).add(float(label[1:]))
+            elif label:
+                names[path] = normalise(label)
+        if len(installments) == 1:
+            path, positions = next(iter(installments.items()))
+            if len(positions) == 1:
+                return path, names.get(path, ""), positions.pop()
+        return None
 
     def _extract_href(self, element) -> str | None:
         """Find the book page URL from a search result element.

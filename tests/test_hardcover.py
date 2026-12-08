@@ -200,6 +200,37 @@ class HardcoverTests(unittest.TestCase):
         self.assertEqual(books[0]["author"], "Brandon Sanderson")
         self.assertEqual(books[0]["authors"], ["Brandon Sanderson", "Robert Jordan"])
 
+    def test_current_book_preserves_hardcover_series_identity(self):
+        payload = {
+            "data": {
+                "me": [
+                    {
+                        "user_books": [
+                            {
+                                "id": 1,
+                                "book": {
+                                    "id": 2,
+                                    "title": "Towers of Midnight",
+                                    "book_series": [
+                                        {
+                                            "position": 13,
+                                            "series": {"name": "The Wheel of Time"},
+                                        }
+                                    ],
+                                },
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+        with self.response_with(payload):
+            books = get_currently_reading("token")
+
+        self.assertEqual(
+            books[0]["series"], [{"name": "The Wheel of Time", "position": 13}]
+        )
+
     def test_request_failure_raises(self):
         session = Mock()
         session.post.side_effect = requests.Timeout("offline")

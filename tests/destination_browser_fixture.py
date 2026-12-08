@@ -117,11 +117,16 @@ class DestinationStore:
             )
         if path == "/sg/browse":
             cards = []
-            for book, series, installment, authors in self.sg_search_cards:
+            for book, series, name, installment, authors in self.sg_search_cards:
+                series_links = (
+                    f"<p><a href='/series/{series}'>{html.escape(name)}</a> "
+                    f"<a href='/series/{series}'>#{installment}</a></p>"
+                    if series is not None
+                    else ""
+                )
                 cards.append(
                     "<div class='book-pane'><div class='book-title-author-and-series'>"
-                    f"<p><a href='/series/{series}'>The Wheel of Time</a> "
-                    f"<a href='/series/{series}'>#{installment}</a></p>"
+                    f"{series_links}"
                     f"<h3 class='font-semibold'><a href='{book}'>Towers of Midnight</a></h3>"
                     f"<p>{authors}</p></div></div>"
                 )

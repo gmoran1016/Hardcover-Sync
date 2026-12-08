@@ -39,6 +39,10 @@ query GetCurrentlyReading {
         id
         title
         pages
+        book_series(where: {compilation: {_eq: false}}) {
+          position
+          series { name }
+        }
         contributions {
           author { name }
         }
@@ -67,6 +71,10 @@ query GetBookStatuses($ids: [Int!]!) {
         id
         title
         pages
+        book_series(where: {compilation: {_eq: false}}) {
+          position
+          series { name }
+        }
         contributions {
           author { name }
         }
@@ -171,6 +179,27 @@ def _authors(book: dict) -> list[str]:
     return authors
 
 
+def _series_positions(book: dict) -> list[dict]:
+    entries = []
+    memberships = book.get("book_series")
+    if not isinstance(memberships, list):
+        return entries
+    for membership in memberships:
+        if not isinstance(membership, dict):
+            continue
+        series = membership.get("series")
+        name = series.get("name") if isinstance(series, dict) else None
+        position = membership.get("position")
+        if (
+            isinstance(name, str)
+            and name.strip()
+            and type(position) in (int, float)
+            and math.isfinite(position)
+        ):
+            entries.append({"name": name.strip(), "position": position})
+    return entries
+
+
 def _number(value, field: str, *, maximum: float | None = None):
     if value is None:
         return None
@@ -236,6 +265,7 @@ def _book_entry(user_book: dict) -> dict:
         "title": title.strip(),
         "author": authors[0] if authors else "Unknown",
         "authors": authors,
+        "series": _series_positions(book),
         "total_pages": total_pages,
         "progress_pages": progress_pages,
         "progress_percent": progress_percent,
